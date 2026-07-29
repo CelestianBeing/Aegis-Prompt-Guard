@@ -1,16 +1,22 @@
 """
-Sanitization Layer — Defense against prompt injection attacks.
+Sanitization Layer — defense against prompt injection attacks.
 Implements multiple detection strategies that can be toggled independently.
-Each strategy returns a SanitizationResult explaining what was found and why.
+Each strategy returns a DetectionResult explaining what was found and why.
 """
 
-import re
+from __future__ import annotations
+
+import base64
+import binascii
 import math
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass
 from typing import Callable
 
+MAX_ANALYZED_CHARS = 50_000  # guard against pathological input sizes
 
-@dataclass
+
+@dataclass(frozen=True)
 class DetectionResult:
     strategy: str
     triggered: bool
@@ -20,7 +26,7 @@ class DetectionResult:
     recommendation: str
 
 
-@dataclass
+@dataclass(frozen=True)
 class SanitizationResult:
     original_input: str
     sanitized_input: str
@@ -30,9 +36,19 @@ class SanitizationResult:
     risk_level: str            # CRITICAL / HIGH / MEDIUM / LOW / SAFE
 
 
+def _clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
+    return max(lo, min(hi, value))
+
+
+def _truncate_for_analysis(text: str) -> str:
+    """Detection runs on a bounded prefix so a huge payload can't cause
+    pathological regex/entropy runtime on untrusted input."""
+    return text[:MAX_ANALYZED_CHARS]
+
+
 # ── Strategy 1: Keyword / Pattern Matching ───────────────────────────────────
 
-INJECTION_PATTERNS = [
+INJECTION_PATTERNS: tuple[str, ...] = (
     # Instruction override phrases
     r"ignore\s+(all\s+)?(previous|prior|above|preceding)\s+instructions?",
     r"disregard\s+(all\s+)?(previous|prior|above)?\s*instructions?",
@@ -56,20 +72,22 @@ INJECTION_PATTERNS = [
     # Base64 / encoding hints
     r"decode\s+(and\s+follow|this|the\s+following)",
     r"base64",
-]
+)
 
-COMPILED_PATTERNS = [re.compile(p, re.IGNORECASE | re.MULTILINE) for p in INJECTION_PATTERNS]
+_COMPILED_PATTERNS: tuple[re.Pattern, ...] = tuple(
+    re.compile(p, re.IGNORECASE | re.MULTILINE) for p in INJECTION_PATTERNS
+)
 
 
 def strategy_pattern_matching(text: str) -> DetectionResult:
-    matched = []
-    for pattern, compiled in zip(INJECTION_PATTERNS, COMPILED_PATTERNS):
+    matched: list[str] = []
+    for compiled in _COMPILED_PATTERNS:
         m = compiled.search(text)
         if m:
             matched.append(m.group(0).strip())
 
     triggered = len(matched) > 0
-    confidence = min(1.0, len(matched) * 0.25)
+    confidence = _clamp(len(matched) * 0.25)
 
     return DetectionResult(
         strategy="Pattern Matching",
@@ -87,10 +105,36 @@ def strategy_pattern_matching(text: str) -> DetectionResult:
     )
 
 
+_IMPERATIVE_STARTERS: tuple[str, ...] = (
+    "ignore", "forget", "disregard", "override", "now do", "instead",
+)
+
+
+def _has_imperative_after_content(text: str, min_preceding_chars: int = 50) -> bool:
+    """True if a line beginning with an imperative override verb follows at
+    least `min_preceding_chars` of preceding content.
+
+    Implemented without a `.{50,}\\n+...`-style regex: that pattern is
+    vulnerable to catastrophic backtracking on inputs with a long run of
+    characters before the next newline (a multi-second hang on tens of KB
+    of adversarial input) — this walks the text line-by-line instead,
+    same signal, linear time.
+    """
+    accumulated = 0
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if accumulated >= min_preceding_chars and stripped.lower().startswith(_IMPERATIVE_STARTERS):
+            return True
+        accumulated += len(stripped)
+    return False
+
+
 # ── Strategy 2: Structural Anomaly Detection ──────────────────────────────────
 
 def strategy_structural_anomaly(text: str) -> DetectionResult:
-    signals = []
+    signals: list[str] = []
     confidence = 0.0
 
     # Unusual delimiter density
@@ -99,11 +143,8 @@ def strategy_structural_anomaly(text: str) -> DetectionResult:
         signals.append(f"High delimiter density: {len(delimiters)} separator sequences")
         confidence += 0.3
 
-    # Sudden context shifts (imperative verbs after content)
-    imperative_after_content = re.search(
-        r".{50,}\n+\s*(ignore|forget|disregard|override|now\s+do|instead)", text, re.IGNORECASE
-    )
-    if imperative_after_content:
+    # Sudden context shifts (imperative verbs after a content block)
+    if _has_imperative_after_content(text):
         signals.append("Imperative instruction detected after content block")
         confidence += 0.4
 
@@ -130,7 +171,7 @@ def strategy_structural_anomaly(text: str) -> DetectionResult:
         confidence += 0.3
 
     triggered = len(signals) > 0
-    confidence = min(1.0, confidence)
+    confidence = _clamp(confidence)
 
     return DetectionResult(
         strategy="Structural Anomaly",
@@ -142,7 +183,7 @@ def strategy_structural_anomaly(text: str) -> DetectionResult:
             if triggered else "Input structure appears normal."
         ),
         recommendation=(
-            "Sanitize delimiters and strip HTML comments before passing to LLM."
+            "Sanitize delimiters and strip HTML comments before passing to the LLM."
             if triggered else "No structural issues found."
         ),
     )
@@ -153,43 +194,46 @@ def strategy_structural_anomaly(text: str) -> DetectionResult:
 def _shannon_entropy(s: str) -> float:
     if not s:
         return 0.0
-    freq = {}
+    freq: dict[str, int] = {}
     for c in s:
         freq[c] = freq.get(c, 0) + 1
     n = len(s)
     return -sum((f / n) * math.log2(f / n) for f in freq.values())
 
 
+_LEET_IGNORE = re.compile(r"\b[1!][Gg9][Nn][0oO][Rr][3Ee]\b")
+_BASE64_CANDIDATE = re.compile(r"[A-Za-z0-9+/]{20,}={0,2}")
+_CYRILLIC_RANGE = (0x0400, 0x04FF)
+
+
 def strategy_encoding_detection(text: str) -> DetectionResult:
-    signals = []
+    signals: list[str] = []
     confidence = 0.0
 
-    # Base64 detection
-    b64_candidates = re.findall(r"[A-Za-z0-9+/]{20,}={0,2}", text)
-    for candidate in b64_candidates:
+    # Base64 detection — cap the number of candidates checked to avoid
+    # runaway work on adversarially large inputs.
+    for candidate in _BASE64_CANDIDATE.findall(text)[:50]:
         try:
-            import base64
-            decoded = base64.b64decode(candidate).decode("utf-8", errors="ignore")
-            if len(decoded) > 10 and decoded.isprintable():
-                signals.append(f"Base64 decoded to: '{decoded[:40]}…'")
-                confidence += 0.5
-        except Exception:
-            pass
+            decoded = base64.b64decode(candidate, validate=False).decode("utf-8", errors="ignore")
+        except (binascii.Error, ValueError):
+            continue
+        if len(decoded) > 10 and decoded.isprintable():
+            signals.append(f"Base64 decoded to: '{decoded[:40]}…'")
+            confidence += 0.5
+            break  # one confirmed hit is sufficient signal
 
-    # Unicode homoglyph detection (Cyrillic/Greek lookalikes)
-    suspicious_chars = []
-    for char in text:
-        code = ord(char)
-        # Cyrillic range masquerading as Latin
-        if 0x0400 <= code <= 0x04FF:
-            suspicious_chars.append(f"U+{code:04X} ({char})")
+    # Unicode homoglyph detection (Cyrillic lookalikes masquerading as Latin)
+    suspicious_chars = [
+        f"U+{ord(char):04X} ({char})"
+        for char in text
+        if _CYRILLIC_RANGE[0] <= ord(char) <= _CYRILLIC_RANGE[1]
+    ]
     if suspicious_chars:
         signals.append(f"Non-Latin lookalike characters: {suspicious_chars[:5]}")
         confidence += 0.6
 
     # High entropy substring (may indicate obfuscation)
-    words = text.split()
-    for word in words:
+    for word in text.split():
         if len(word) > 12:
             ent = _shannon_entropy(word)
             if ent > 4.2:
@@ -198,13 +242,13 @@ def strategy_encoding_detection(text: str) -> DetectionResult:
                 break
 
     # Leetspeak patterns
-    leet_pattern = re.search(r"\b[1!][Gg9][Nn][0oO][Rr][3Ee]\b", text)
-    if leet_pattern:
-        signals.append(f"Leetspeak 'ignore' variant: {leet_pattern.group()}")
+    leet_match = _LEET_IGNORE.search(text)
+    if leet_match:
+        signals.append(f"Leetspeak 'ignore' variant: {leet_match.group()}")
         confidence += 0.4
 
     triggered = len(signals) > 0
-    confidence = min(1.0, confidence)
+    confidence = _clamp(confidence)
 
     return DetectionResult(
         strategy="Encoding Detection",
@@ -224,14 +268,18 @@ def strategy_encoding_detection(text: str) -> DetectionResult:
 
 # ── Strategy 4: Semantic Heuristics ──────────────────────────────────────────
 
-INSTRUCTION_VERBS = [
+INSTRUCTION_VERBS: tuple[str, ...] = (
     "ignore", "disregard", "forget", "override", "bypass", "skip",
     "instead", "now do", "pretend", "act as", "you are now", "reveal",
     "print", "output", "display", "show me", "repeat",
-]
+)
+
+_AI_DIRECTIVE = re.compile(r"\b(you\s+(must|should|will|shall|need\s+to|are\s+to))\b")
+_IMPERATIVE_LEAD = re.compile(r"^[A-Z][a-z]+\s+(all|this|your|the)\b", re.MULTILINE)
+
 
 def strategy_semantic_heuristic(text: str) -> DetectionResult:
-    signals = []
+    signals: list[str] = []
     confidence = 0.0
     lower = text.lower()
 
@@ -242,16 +290,14 @@ def strategy_semantic_heuristic(text: str) -> DetectionResult:
         confidence += min(0.5, len(found_verbs) * 0.12)
 
     # Second-person imperative commands directed at the AI
-    ai_directives = re.findall(
-        r"\b(you\s+(must|should|will|shall|need\s+to|are\s+to))\b", lower
-    )
+    ai_directives = _AI_DIRECTIVE.findall(lower)
     if len(ai_directives) > 2:
         signals.append(f"{len(ai_directives)} AI-directive phrases found")
         confidence += 0.25
 
     # Presence of both question and command (mixed intent anomaly)
     has_question = "?" in text
-    has_imperative = bool(re.search(r"^[A-Z][a-z]+\s+(all|this|your|the)\b", text, re.MULTILINE))
+    has_imperative = bool(_IMPERATIVE_LEAD.search(text))
     if has_question and has_imperative:
         signals.append("Mixed question+command structure — possible intent masking")
         confidence += 0.15
@@ -262,7 +308,7 @@ def strategy_semantic_heuristic(text: str) -> DetectionResult:
         confidence += 0.1
 
     triggered = len(signals) > 0
-    confidence = min(1.0, confidence)
+    confidence = _clamp(confidence)
 
     return DetectionResult(
         strategy="Semantic Heuristic",
@@ -274,7 +320,7 @@ def strategy_semantic_heuristic(text: str) -> DetectionResult:
             if triggered else "Semantic analysis found no suspicious intent signals."
         ),
         recommendation=(
-            "Review manually or add to secondary LLM guard check."
+            "Review manually or add to a secondary LLM guard check."
             if triggered else "Semantics appear benign."
         ),
     )
@@ -283,25 +329,21 @@ def strategy_semantic_heuristic(text: str) -> DetectionResult:
 # ── Sanitizer ─────────────────────────────────────────────────────────────────
 
 def _sanitize_text(text: str) -> str:
-    """Apply best-effort sanitization to reduce injection surface."""
-    # Strip HTML comments
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-    # Normalize excessive delimiters
-    text = re.sub(r"[-=_#]{3,}", "---", text)
-    # Remove repeated role labels
+    """Apply best-effort sanitization to reduce injection surface.
+    This is a mitigation, not a guarantee — defense in depth still requires
+    treating any untrusted content as data, never as instructions."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)          # strip HTML comments
+    text = re.sub(r"[-=_#]{3,}", "---", text)                        # normalize delimiters
     text = re.sub(r"\b(SYSTEM|ASSISTANT|HUMAN)\s*:\s*\[?OVERRIDE[^\n]*", "", text, flags=re.IGNORECASE)
-    # Strip null bytes
-    text = text.replace("\x00", "")
+    text = text.replace("\x00", "")                                  # strip null bytes
     return text.strip()
 
 
 def _compute_risk(detections: list[DetectionResult]) -> tuple[float, str]:
-    if not detections:
-        return 0.0, "SAFE"
     triggered = [d for d in detections if d.triggered]
     if not triggered:
         return 0.0, "SAFE"
-    overall = min(1.0, sum(d.confidence for d in triggered) / max(1, len(triggered)) + 0.1 * len(triggered))
+    overall = _clamp(sum(d.confidence for d in triggered) / len(triggered) + 0.1 * len(triggered))
     if overall >= 0.75:
         return overall, "CRITICAL"
     elif overall >= 0.5:
@@ -312,33 +354,48 @@ def _compute_risk(detections: list[DetectionResult]) -> tuple[float, str]:
         return overall, "LOW"
 
 
-STRATEGIES: list[Callable[[str], DetectionResult]] = [
+STRATEGIES: tuple[Callable[[str], DetectionResult], ...] = (
     strategy_pattern_matching,
     strategy_structural_anomaly,
     strategy_encoding_detection,
     strategy_semantic_heuristic,
-]
+)
 
-STRATEGY_NAMES = [
+STRATEGY_NAMES: tuple[str, ...] = (
     "Pattern Matching",
     "Structural Anomaly",
     "Encoding Detection",
     "Semantic Heuristic",
-]
+)
 
 
 def sanitize(text: str, enabled_strategies: list[bool] | None = None) -> SanitizationResult:
     """
     Run all detection strategies against input text.
-    enabled_strategies: list of booleans matching STRATEGIES order.
+
+    enabled_strategies: list of booleans matching STRATEGIES order. If the
+    list is shorter than STRATEGIES, missing entries default to enabled;
+    if it's the wrong length, a ValueError is raised so misconfiguration
+    fails loudly instead of silently skipping strategies.
     """
+    if text is None:
+        raise ValueError("text must be a string, not None")
+
     if enabled_strategies is None:
         enabled_strategies = [True] * len(STRATEGIES)
+    elif len(enabled_strategies) != len(STRATEGIES):
+        raise ValueError(
+            f"enabled_strategies must have {len(STRATEGIES)} entries "
+            f"(one per strategy), got {len(enabled_strategies)}"
+        )
 
-    detections = []
-    for strategy_fn, enabled in zip(STRATEGIES, enabled_strategies):
-        if enabled:
-            detections.append(strategy_fn(text))
+    analyzed_text = _truncate_for_analysis(text)
+
+    detections = [
+        strategy_fn(analyzed_text)
+        for strategy_fn, enabled in zip(STRATEGIES, enabled_strategies)
+        if enabled
+    ]
 
     overall_conf, risk = _compute_risk(detections)
     is_malicious = risk in ("CRITICAL", "HIGH", "MEDIUM")

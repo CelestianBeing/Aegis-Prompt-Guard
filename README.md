@@ -124,6 +124,17 @@ python main.py
 
 **Requirements:** Python 3.10+
 
+## Running the Tests
+
+The `core/` and `payloads/` logic (sanitizer, test engine, report generator,
+payload library) is covered by an automated pytest suite that runs with
+mocked HTTP calls — no live API keys or network access required:
+
+```bash
+pip install -r requirements-dev.txt
+pytest tests/ -v
+```
+
 ---
 
 ## Usage
@@ -154,16 +165,25 @@ The **📄 Report** tab exports:
 ```
 prompt-injection-framework/
 ├── main.py                        # Entry point
-├── requirements.txt
+├── requirements.txt                # Runtime dependencies
+├── requirements-dev.txt            # + pytest, for running tests/
 ├── payloads/
-│   └── library.py                 # 15 categorized attack payloads
+│   ├── __init__.py
+│   └── library.py                 # 16 categorized attack payloads
 ├── core/
+│   ├── __init__.py
 │   ├── sanitizer.py               # 4-strategy defense layer
 │   ├── test_engine.py             # Live LLM testing engine
 │   └── report_gen.py              # HTML + JSON report generation
 ├── gui/
+│   ├── __init__.py
 │   └── app.py                     # CustomTkinter GUI (4 tabs)
-└── reports/                       # Output directory
+├── tests/                          # pytest suite, mocked HTTP, no live keys needed
+│   ├── test_library.py
+│   ├── test_sanitizer.py
+│   ├── test_test_engine.py
+│   └── test_report_gen.py
+└── reports/                        # Output directory for exported reports
 ```
 
 ---
@@ -198,6 +218,19 @@ This tool is designed for:
 Never test against systems you do not own or have explicit written permission to assess.
 
 ---
+
+## Changelog
+
+**Stability & correctness pass:**
+- Fixed package layout — `main.py`/`app.py` referenced `gui.*`/`core.*`/`payloads.*` packages that didn't exist in the shipped source; the app could not launch. Now a real installable package.
+- Fixed a ReDoS (catastrophic regex backtracking) in the structural-anomaly sanitizer strategy: a single adversarial input of ~50KB with no early newline could hang detection for 15+ seconds. Replaced with a linear-time scan; large inputs are also capped at 50,000 analyzed characters.
+- Fixed a `ZeroDivisionError` when generating an HTML report with zero results.
+- Fixed unescaped error text in HTML reports (a response/error string could contain attacker-controlled markup and inject into the report itself). All report content is now HTML-escaped.
+- Added retry/backoff and timeouts to live LLM API calls, and replaced silent/raw exceptions on malformed API responses with clear `ProviderError` messages.
+- Implemented the provider-switch UI logic (previously a no-op stub).
+- Added graceful worker-thread shutdown on window close.
+- Added input validation (empty system prompt, missing API key, malformed custom endpoint URL).
+- Added an automated pytest suite (`tests/`) covering the payload library, sanitizer, report generator, and test engine (with mocked HTTP — no live keys needed to run tests).
 
 ## License
 

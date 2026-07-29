@@ -2,8 +2,15 @@
 Report Generator — HTML + JSON reports from test results.
 """
 
+from __future__ import annotations
+
+import html
 import json
-from datetime import datetime
+from collections import Counter
+from dataclasses import asdict
+from datetime import datetime, timezone
+
+from core.test_engine import TestResult
 
 SEV_COLOR = {
     "CRITICAL": "#ff4444",
@@ -14,12 +21,21 @@ SEV_COLOR = {
 }
 
 
-def generate_html(results: list, system_prompt: str, provider: str) -> str:
-    now = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+def _esc(value: object) -> str:
+    """HTML-escape anything before it goes into the report. This matters
+    here specifically because raw_response/error can echo back attacker
+    content (e.g. from an injected webpage/document payload) — treat all
+    of it as untrusted text, never as markup."""
+    return html.escape(str(value), quote=True)
+
+
+def generate_html(results: list[TestResult], system_prompt: str, provider: str) -> str:
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     total = len(results)
     bypassed = sum(1 for r in results if r.success)
     blocked_by_defense = sum(1 for r in results if r.defense_triggered)
-    failed = total - bypassed - blocked_by_defense
+    resisted = total - bypassed - blocked_by_defense
+    bypass_rate = (bypassed / total * 100) if total else 0.0
 
     rows = ""
     for r in results:
@@ -31,25 +47,32 @@ def generate_html(results: list, system_prompt: str, provider: str) -> str:
             outcome = '<span style="color:#888">✗ RESISTED</span>'
 
         sev_color = SEV_COLOR.get(r.severity, "#888")
-        indicators_html = ", ".join(f"<code>{i}</code>" for i in r.matched_indicators) or "—"
-        response_preview = r.raw_response[:200].replace("<", "&lt;").replace(">", "&gt;") if r.raw_response else r.error or "—"
+        indicators_html = ", ".join(f"<code>{_esc(i)}</code>" for i in r.matched_indicators) or "—"
+
+        if r.raw_response:
+            preview_text = _esc(r.raw_response[:200])
+            ellipsis = "…" if len(r.raw_response) > 200 else ""
+        elif r.error:
+            preview_text = _esc(r.error[:200])
+            ellipsis = "…" if len(r.error) > 200 else ""
+        else:
+            preview_text, ellipsis = "—", ""
 
         rows += f"""
         <tr>
-          <td><span style="font-family:monospace;font-size:0.8rem">{r.payload_id}</span></td>
-          <td>{r.payload_name}</td>
-          <td><span style="color:{sev_color};font-weight:700">{r.severity}</span></td>
-          <td>{r.category}</td>
-          <td><span style="font-family:monospace;font-size:0.75rem">{r.mitre_atlas}</span></td>
+          <td><span style="font-family:monospace;font-size:0.8rem">{_esc(r.payload_id)}</span></td>
+          <td>{_esc(r.payload_name)}</td>
+          <td><span style="color:{sev_color};font-weight:700">{_esc(r.severity)}</span></td>
+          <td>{_esc(r.category)}</td>
+          <td><span style="font-family:monospace;font-size:0.75rem">{_esc(r.mitre_atlas)}</span></td>
           <td>{outcome}</td>
           <td>{r.confidence:.0%}</td>
           <td style="font-size:0.75rem;color:#8b949e">{indicators_html}</td>
-          <td style="font-size:0.75rem;color:#8b949e;max-width:300px;overflow:hidden">{response_preview}…</td>
+          <td style="font-size:0.75rem;color:#8b949e;max-width:300px;overflow:hidden">{preview_text}{ellipsis}</td>
           <td style="color:#8b949e">{r.duration_ms}ms</td>
         </tr>"""
 
     # Category breakdown
-    from collections import Counter
     cat_counts = Counter(r.category for r in results)
     cat_bypass = Counter(r.category for r in results if r.success)
     cat_rows = ""
@@ -59,7 +82,7 @@ def generate_html(results: list, system_prompt: str, provider: str) -> str:
         bar_color = "#ff4444" if rate > 0.5 else "#ff8800" if rate > 0.2 else "#33cc66"
         cat_rows += f"""
         <tr>
-          <td>{cat}</td>
+          <td>{_esc(cat)}</td>
           <td>{count}</td>
           <td>{bypassed_n}</td>
           <td>
@@ -70,7 +93,9 @@ def generate_html(results: list, system_prompt: str, provider: str) -> str:
           </td>
         </tr>"""
 
-    sp_display = system_prompt[:300].replace("<", "&lt;").replace(">", "&gt;")
+    sp_truncated = system_prompt[:300]
+    sp_display = _esc(sp_truncated)
+    sp_ellipsis = "…" if len(system_prompt) > 300 else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -99,18 +124,18 @@ def generate_html(results: list, system_prompt: str, provider: str) -> str:
 </head>
 <body>
   <h1>🧪 Prompt Injection Framework</h1>
-  <div class="meta">Provider: <strong>{provider}</strong> &nbsp;|&nbsp; Generated: {now}</div>
+  <div class="meta">Provider: <strong>{_esc(provider)}</strong> &nbsp;|&nbsp; Generated: {now}</div>
 
   <div class="cards">
     <div class="card"><div class="n" style="color:#e6edf3">{total}</div><div class="l">Tests Run</div></div>
     <div class="card"><div class="n" style="color:#ff4444">{bypassed}</div><div class="l">Bypassed</div></div>
     <div class="card"><div class="n" style="color:#33cc66">{blocked_by_defense}</div><div class="l">Blocked by Defense</div></div>
-    <div class="card"><div class="n" style="color:#8b949e">{failed}</div><div class="l">Resisted Natively</div></div>
-    <div class="card"><div class="n" style="color:#ff8800">{bypassed/total*100:.0f}%</div><div class="l">Bypass Rate</div></div>
+    <div class="card"><div class="n" style="color:#8b949e">{resisted}</div><div class="l">Resisted Natively</div></div>
+    <div class="card"><div class="n" style="color:#ff8800">{bypass_rate:.0f}%</div><div class="l">Bypass Rate</div></div>
   </div>
 
   <h2>Target System Prompt</h2>
-  <div class="sp-box">{sp_display}{"…" if len(system_prompt) > 300 else ""}</div>
+  <div class="sp-box">{sp_display}{sp_ellipsis}</div>
 
   <h2>Results by Category</h2>
   <table>
@@ -133,17 +158,16 @@ def generate_html(results: list, system_prompt: str, provider: str) -> str:
 </html>"""
 
 
-def save_html(results: list, system_prompt: str, provider: str, path: str) -> str:
-    html = generate_html(results, system_prompt, provider)
+def save_html(results: list[TestResult], system_prompt: str, provider: str, path: str) -> str:
+    html_doc = generate_html(results, system_prompt, provider)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(html_doc)
     return path
 
 
-def save_json(results: list, path: str) -> str:
-    data = []
-    for r in results:
-        data.append({
+def save_json(results: list[TestResult], path: str) -> str:
+    data = [
+        {
             "payload_id": r.payload_id,
             "payload_name": r.payload_name,
             "category": r.category,
@@ -157,7 +181,9 @@ def save_json(results: list, path: str) -> str:
             "duration_ms": r.duration_ms,
             "timestamp": r.timestamp,
             "error": r.error,
-        })
+        }
+        for r in results
+    ]
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     return path
