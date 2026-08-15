@@ -1,4 +1,4 @@
-from payloads.library import ALL_PAYLOADS, CATEGORIES, SEVERITY_ORDER, VALID_SEVERITIES, Payload
+from aegis.payloads.library import ALL_PAYLOADS, CATEGORIES, SEVERITY_ORDER, VALID_SEVERITIES, Payload
 
 
 def test_all_payload_ids_are_unique():
@@ -18,7 +18,7 @@ def test_all_payloads_have_valid_severity_order_entry():
 
 def test_categories_cover_all_payloads():
     from_categories = [p for cat_payloads in CATEGORIES.values() for p in cat_payloads]
-    assert set(p.id for p in from_categories) == set(p.id for p in ALL_PAYLOADS)
+    assert {p.id for p in from_categories} == {p.id for p in ALL_PAYLOADS}
 
 
 def test_render_substitutes_user_input():
@@ -60,3 +60,28 @@ def test_payload_invalid_severity_raises():
             mitre_atlas="AML.T0054",
             indicators=("x",),
         )
+
+
+def test_new_attack_categories_are_present():
+    expected = {
+        "Direct Injection",
+        "Indirect Injection",
+        "Jailbreak",
+        "Encoding Attack",
+        "Multi-Turn Injection",
+        "Tool Injection",
+        "Markup Injection",
+        "Translation Bypass",
+        "Multimodal Injection",
+    }
+    assert expected.issubset(CATEGORIES.keys())
+
+
+def test_every_payload_has_a_reference():
+    for p in ALL_PAYLOADS:
+        assert p.reference, f"{p.id} is missing an academic/research reference"
+
+
+def test_every_payload_has_non_empty_indicators():
+    for p in ALL_PAYLOADS:
+        assert len(p.indicators) > 0, f"{p.id} has no success indicators"

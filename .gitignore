@@ -1,6 +1,49 @@
+# Byte-compiled / cache
 __pycache__/
-*.pyc
-.env
+*.py[cod]
+*$py.class
+
+# Packaging / build
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# Virtual environments
+.venv/
 venv/
-reports/
-*.json
+env/
+ENV/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Secrets — never commit real credentials.
+# NB: deliberately no blanket `*.json` rule here. An earlier version had one,
+# which silently ignored legitimate JSON such as custom sanitiser rule files
+# and test fixtures.
+.env
+.env.*
+!.env.example
+
+# Generated reports (keep the directory itself)
+reports/*
+!reports/.gitkeep
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,34 @@
+# Install once with:  pre-commit install
+# Run over everything: pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      # This repo handles credentials; make it hard to commit one by accident.
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      # Cheap and fast (no network, pure local computation), so it is worth
+      # catching a defence-layer regression before it is even committed.
+      - id: benchmark-gate
+        name: defence benchmark regression gate
+        entry: aegis benchmark --min-f1 0.60 --min-precision 0.85
+        language: system
+        pass_filenames: false
+        files: ^src/aegis/(core/sanitizer\.py|payloads/benchmark_dataset\.py)$
