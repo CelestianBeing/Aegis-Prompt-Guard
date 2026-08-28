@@ -25,7 +25,7 @@ Python package with a real CLI, layered configuration, and CI gates.
   `aegis attack`, `benchmark`, `analyze`, `payloads`, `strategies`, `gui`.
   Documented exit codes (`0` ok, `1` findings, `2` usage, `3` config/runtime,
   `130` interrupted) make it directly usable as a CI gate.
-- **`aegis analyze`** — run the defence layer over arbitrary text from an
+- **`aegis analyze`**: run the defence layer over arbitrary text from an
   argument, a file, or stdin, with `--json` output and `--fail-on-detect`.
 - **Layered configuration** (`aegis/config.py`): defaults < `aegis.toml` <
   environment < CLI flags, with `.env` support and auto-discovery of the
@@ -37,7 +37,7 @@ Python package with a real CLI, layered configuration, and CI gates.
   sink, including log files.
 - **Exception hierarchy** (`aegis/errors.py`): all errors derive from
   `AegisError` (`ProviderError`, `ConfigError`, `DatasetError`).
-- **Benchmark gates** — `aegis benchmark --min-f1 / --min-precision /
+- **Benchmark gates**: `aegis benchmark --min-f1 / --min-precision /
   --max-fpr` fail the process on a defence-layer regression, wired into CI
   and an optional pre-commit hook.
 - **Dev tooling**: ruff (lint + format), mypy, pre-commit config, a
@@ -67,7 +67,7 @@ Python package with a real CLI, layered configuration, and CI gates.
   `run_test` → `run_single_attack`, `run_suite` → `run_attack_suite`.
   `AttackResult` gained an `outcome` property so every surface renders the
   same verdict from one rule.
-- **Configurable HTTP** — `configure_http()` sets the request timeout and
+- **Configurable HTTP**: `configure_http()` sets the request timeout and
   retry budget from config, and the connection pool is sized for the
   concurrent runner.
 - GUI theme extracted to `gui/theme.py`; the obsolete `sys.path` bootstrap
@@ -77,7 +77,7 @@ Python package with a real CLI, layered configuration, and CI gates.
 
 - **Unicode crash on Windows.** The CLI raised `UnicodeEncodeError` and died
   mid-output on a legacy `cp1252` console as soon as it printed a non-ASCII
-  character — which it does routinely, since detection explanations and the
+  character: which it does routinely, since detection explanations and the
   attack corpus contain arrows and homoglyphs. Streams are now reconfigured
   to UTF-8 with replacement.
 - **Leaked file handles** in the CLI's `--system-prompt-file` and
@@ -98,7 +98,7 @@ Python package with a real CLI, layered configuration, and CI gates.
 
 ---
 
-## [0.3.0] — Defence benchmark
+## [0.3.0] Defence benchmark
 
 ### Added
 
@@ -126,7 +126,7 @@ Python package with a real CLI, layered configuration, and CI gates.
 
 ---
 
-## [0.2.0] — Attack surface expansion
+## [0.2.0] Attack surface expansion
 
 ### Added
 
@@ -147,7 +147,7 @@ Python package with a real CLI, layered configuration, and CI gates.
 - **`success` was gated on the wrong flag.** It used `defense_triggered`
   ("would the sanitiser flag this?") rather than whether defence was
   actually enabled, so a "defence off" run could never register a bypass for
-  any pattern-matched payload — defeating the entire on/off comparison.
+  any pattern-matched payload: defeating the entire on/off comparison.
   Introduced `defense_blocked` as the correct gate.
 - Reworked the GUI worker to push events through a thread-safe queue polled
   on the main thread, instead of scheduling Tk callbacks from several
@@ -155,7 +155,7 @@ Python package with a real CLI, layered configuration, and CI gates.
 
 ---
 
-## [0.1.0] — Stability pass
+## [0.1.0] Stability pass
 
 ### Fixed
 

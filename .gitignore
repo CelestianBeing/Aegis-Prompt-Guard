@@ -47,3 +47,6 @@ reports/*
 *.swp
 .DS_Store
 Thumbs.db
+
+# local scratch - delete this folder
+_to_delete/

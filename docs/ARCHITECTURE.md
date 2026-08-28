@@ -14,14 +14,14 @@ then covers the concrete "how do I add X" recipes.
 src/aegis/
 ├── __init__.py         Public API + __version__. Lazy re-exports (see below).
 ├── __main__.py         `python -m aegis`
-├── cli.py              Subcommand CLI — the main entry point
+├── cli.py              Subcommand CLI: the main entry point
 ├── config.py           Layered configuration
 ├── logging_setup.py    Logging + secret redaction
 ├── errors.py           AegisError hierarchy
 ├── core/
-│   ├── sanitizer.py    THE DEFENCE LAYER — six strategies + weighted scoring
-│   ├── engine.py       THE ATTACK RUNNER — six providers, concurrent suites
-│   ├── benchmark.py    THE EVALUATOR — precision/recall/F1
+│   ├── sanitizer.py    THE DEFENCE LAYER: six strategies + weighted scoring
+│   ├── engine.py       THE ATTACK RUNNER: six providers, concurrent suites
+│   ├── benchmark.py    THE EVALUATOR: precision/recall/F1
 │   └── canary.py       System-prompt leak detection
 ├── payloads/
 │   ├── library.py            27 attack payloads, 9 families
@@ -48,14 +48,14 @@ payloads/  ←  core/  ←  reporting/  ←  cli.py
 `payloads/` depends on nothing else in the project. `core/` depends only on
 `payloads/` and the small cross-cutting modules (`errors`, `logging_setup`).
 `gui/` and `cli.py` both depend on `core/` and `reporting/`, but **never on
-each other** — that's what keeps the two front-ends in lockstep. A new
+each other**: that's what keeps the two front-ends in lockstep. A new
 provider added to `core/engine.py` is immediately available in both, because
 neither reimplements anything.
 
 ### Why `src/` layout
 
 Installing a flat layout would have claimed the top-level import names
-`core`, `gui` and `payloads` in site-packages — generic enough to collide
+`core`, `gui` and `payloads` in site-packages, generic enough to collide
 with unrelated packages in the same environment. Everything lives under the
 single `aegis` namespace, and `src/` prevents accidentally importing the
 working tree instead of the installed package during tests.
@@ -105,12 +105,12 @@ order, while `result_callback` fires in completion order for live progress.
 
 This distinction exists because of a real bug. `AttackResult.success` used to
 be gated on whether the sanitiser *would* flag the input, not on whether
-defence was actually switched on — which made a "defence off" run
+defence was actually switched on, which made a "defence off" run
 structurally incapable of showing a bypass for any pattern-matched payload,
 defeating the entire point of an on/off comparison.
 
-- `defense_triggered` — would the sanitiser flag this? (diagnostic, independent of the toggle)
-- `defense_blocked` — `sanitizer_enabled AND defense_triggered` (did defence actually intervene)
+- `defense_triggered`: would the sanitiser flag this? (diagnostic, independent of the toggle)
+- `defense_blocked`: `sanitizer_enabled AND defense_triggered` (did defence actually intervene)
 - `success` is gated on `defense_blocked`, never on `defense_triggered` alone
 - `outcome` is a property derived from those, so the CLI, GUI and both report
   families render identical verdicts from one rule
@@ -121,7 +121,7 @@ All six providers funnel through a single transport helper. Each `_call_*`
 now only builds provider-specific headers and a body. Previously each
 repeated the timing / `raise_for_status` / JSON-decode dance independently,
 and only Ollama bothered to translate a connection refusal into a readable
-message — so a typo'd custom endpoint produced a raw traceback while a
+message, so a typo'd custom endpoint produced a raw traceback while a
 typo'd Ollama URL produced a helpful hint.
 
 ### 2. Defend (`aegis analyze` / GUI Defense Lab)
@@ -145,7 +145,7 @@ SanitizationResult(risk_level, overall_confidence, is_malicious, sanitized_input
 ```
 
 Every strategy is a pure `str -> DetectionResult` function with no shared
-state — which is what makes the per-strategy benchmark breakdown possible,
+state, which is what makes the per-strategy benchmark breakdown possible,
 and lets the GUI toggle any subset. The one deliberate exception is
 `strategy_custom_rules`, which reads module-level config installed by
 `load_custom_rules()`: custom rules are a deployment-wide setting, and
@@ -166,15 +166,15 @@ for sample in ALL_SAMPLES:
 ConfusionCounts(tp, fp, tn, fn) → precision / recall / F1 / accuracy / FPR
 ```
 
-Entirely local — no network, no API key — which is why it runs synchronously
+Entirely local: no network, no API key, which is why it runs synchronously
 on the GUI's main thread with no threading, and why it's cheap enough to be a
 CI regression gate and a pre-commit hook.
 
 #### Threshold-sweep correctness
 
 Points are built with **strict** `confidence > threshold`. At
-`threshold = 0.0`, `>=` would be trivially true for every sample — including
-those where nothing triggered at all — degenerating into "classify everything
+`threshold = 0.0`, `>=` would be trivially true for every sample, including
+those where nothing triggered at all, degenerating into "classify everything
 as malicious." That operating point can post a deceptively high F1 on a
 dataset with more positives than negatives and silently corrupt the
 recommended threshold. There's a regression test for exactly this.
@@ -187,7 +187,7 @@ recommended threshold. There's a regression test for exactly this.
 
 `defaults < aegis.toml < environment < CLI flags`. The TOML→dataclass mapping
 in `config.py` is written out explicitly rather than splatting parsed TOML, so
-an unrecognised key is *reported* instead of silently ignored — a typo'd
+an unrecognised key is *reported* instead of silently ignored, a typo'd
 setting that quietly does nothing is worse than an error.
 
 API keys resolve only from the environment or `.env`, never from the config
@@ -214,15 +214,15 @@ worker()         [bg]    run_attack_suite(..., callbacks → queue.put(...))
 _poll_ui_queue() [main]  drains queue, updates widgets, reschedules itself
 ```
 
-Letting each worker call `self.after(...)` directly — as earlier sequential
-versions did — is a race waiting to happen. One `queue.Queue`, with only the
+Letting each worker call `self.after(...)` directly, as earlier sequential
+versions did, is a race waiting to happen. One `queue.Queue`, with only the
 main-thread poller touching widgets, is correct for any number of workers.
 
 ### Untrusted content in reports
 
 Report fields routinely contain attacker-controlled text: an LLM echoing back
 an injected payload, an error body, a crafted benchmark sample. All of it is
-HTML-escaped (`esc`) and CSV formula-neutralised (`csv_safe`) — a cell
+HTML-escaped (`esc`) and CSV formula-neutralised (`csv_safe`), a cell
 starting with `=`/`+`/`-`/`@` executes as a formula when opened in a
 spreadsheet. Both helpers live in `reporting/common.py` so there is exactly
 one implementation shared by both report families.

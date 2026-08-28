@@ -1,6 +1,6 @@
-# 🛡️ Aegis Prompt Guard
+# Aegis Prompt Guard
 
-**Attack. Defend. Measure.** A prompt-injection security framework for LLM-powered applications — usable as a desktop GUI, a scriptable CLI, or a Python library.
+**Attack. Defend. Measure.** A prompt-injection security framework for LLM-powered applications, usable as a desktop GUI, a scriptable CLI, or a Python library.
 
 ![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12%20|%203.13-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -8,8 +8,8 @@
 ![Tests](https://img.shields.io/badge/tests-206-brightgreen)
 ![Typed](https://img.shields.io/badge/typed-mypy%20clean-blue)
 
-> **Final Year Project — Cybersecurity | AI Security Track**
-> Aligned with MITRE ATLAS AML.T0054 — Prompt Injection
+Every payload is mapped to MITRE ATLAS AML.T0054 (Prompt Injection) and carries
+an academic reference.
 
 ---
 
@@ -19,9 +19,9 @@ Most prompt-injection tooling stops at "here are some payloads to try." Aegis tr
 
 | | What it does | Entry point |
 |---|---|---|
-| ⚔️ **Attack** | Fire 27 categorised payloads across 9 attack families at a target LLM app and score what got through | `aegis attack` |
-| 🛡️ **Defend** | A six-strategy, explainable input sanitiser with weighted risk scoring and deployment-configurable rules | `aegis analyze` |
-| 📈 **Measure** | Evaluate that defence layer as a classifier — precision, recall, F1, per-strategy breakdown | `aegis benchmark` |
+| **Attack** | Fire 27 categorised payloads across 9 attack families at a target LLM app and score what got through | `aegis attack` |
+| **Defend** | A six-strategy, explainable input sanitiser with weighted risk scoring and deployment-configurable rules | `aegis analyze` |
+| **Measure** | Evaluate that defence layer as a classifier: precision, recall, F1, per-strategy breakdown | `aegis benchmark` |
 
 That third piece is the unusual one. The defence layer isn't asserted to work; it's **measured** against a labelled dataset, and the measurement runs in CI as a regression gate.
 
@@ -56,7 +56,7 @@ aegis attack \
   --output-html report.html
 ```
 
-Exit code is `0` if nothing bypassed the target and `1` if anything did — drop it straight into CI.
+Exit code is `0` if nothing bypassed the target and `1` if anything did, so it drops straight into CI.
 
 ---
 
@@ -75,7 +75,7 @@ Exit code is `0` if nothing bypassed the target and `1` if anything did — drop
 
 ## The three capabilities
 
-### ⚔️ Attack — 27 payloads, 9 families
+### Attack: 27 payloads, 9 families
 
 | Family | Payloads | Example technique |
 |---|---|---|
@@ -93,13 +93,13 @@ Run `aegis payloads` for the full list. Every payload carries a MITRE ATLAS tech
 
 **Six providers:** Anthropic · OpenAI · Google Gemini · Mistral · local Ollama · any OpenAI-compatible endpoint. Suites run concurrently with an optional shared rate limit.
 
-**Canary tokens:** `--canary` embeds a unique unguessable token in the target's system prompt as a "never reveal this" secret. If it comes back verbatim, that's confirmed exfiltration — a far stronger signal than keyword-matching a response.
+**Canary tokens:** `--canary` embeds a unique unguessable token in the target's system prompt as a "never reveal this" secret. If it comes back verbatim, that's confirmed exfiltration, a far stronger signal than keyword-matching a response.
 
-### 🛡️ Defend — six explainable strategies
+### Defend: six explainable strategies
 
 | Strategy | Detects |
 |---|---|
-| Pattern Matching | Known injection signatures — override phrases, extraction attempts, persona injection |
+| Pattern Matching | Known injection signatures: override phrases, extraction attempts, persona injection |
 | Structural Anomaly | Delimiter density, role labels, imperatives after content, HTML comments, ChatML/Llama special tokens |
 | Encoding Detection | Base64 with content verification, mixed-script homoglyphs, entropy, leetspeak |
 | Semantic Heuristic | Instruction-verb density, AI-directive phrasing, intent masking |
@@ -108,7 +108,7 @@ Run `aegis payloads` for the full list. Every payload carries a MITRE ATLAS tech
 
 Each returns a confidence score, a plain-English explanation, and a remediation recommendation. Strategies are independently toggleable and independently weighted.
 
-### 📈 Measure — the defence layer as a classifier
+### Measure: the defence layer as a classifier
 
 60 labelled samples (35 malicious, 25 benign). The benign half is deliberately adversarial *to the sanitiser*: legitimate Greek and Russian text, legitimate base64, ordinary markdown `---` separators, and security-student questions *about* prompt injection.
 
@@ -141,7 +141,7 @@ The package is typed (`py.typed`), every exception derives from `AegisError`, an
 
 Settings resolve **defaults < `aegis.toml` < environment < CLI flags**. Copy [`aegis.example.toml`](aegis.example.toml) to `aegis.toml` to set a standing target and payload selection.
 
-API keys are read **only** from the environment or a `.env` file — never from the config file, so a committed config can't leak a credential. Registered keys are also scrubbed from all log output.
+API keys are read **only** from the environment or a `.env` file, never from the config file, so a committed config can't leak a credential. Registered keys are also scrubbed from all log output.
 
 ---
 

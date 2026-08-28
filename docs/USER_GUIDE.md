@@ -1,6 +1,6 @@
 # User Guide
 
-Everything you need to install and use Aegis Prompt Guard — CLI, GUI, and
+Everything you need to install and use Aegis Prompt Guard, CLI, GUI, and
 library. For *why* it works this way see [ARCHITECTURE.md](ARCHITECTURE.md);
 for *how to extend it* see [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
 
@@ -35,7 +35,7 @@ API keys come from the environment, never from a config file:
 | OpenAI | `OPENAI_API_KEY` |
 | Google Gemini | `GEMINI_API_KEY` |
 | Mistral | `MISTRAL_API_KEY` |
-| Ollama | *none — runs unauthenticated on localhost* |
+| Ollama | *none, runs unauthenticated on localhost* |
 | Custom | optional, sent as a bearer token |
 
 A `.env` file in the working directory is loaded automatically (a real shell
@@ -63,8 +63,8 @@ adds timestamps, `-q` limits output to warnings and errors.
 
 | Code | Meaning |
 |---|---|
-| `0` | Success — nothing found |
-| `1` | Findings — a payload bypassed the target, or a gate threshold failed |
+| `0` | Success, nothing found |
+| `1` | Findings, a payload bypassed the target, or a gate threshold failed |
 | `2` | Usage error |
 | `3` | Configuration or runtime error |
 | `130` | Interrupted |
@@ -74,7 +74,7 @@ works at any verbosity.
 
 ---
 
-### `aegis attack` — run a payload suite
+### `aegis attack`, run a payload suite
 
 ```bash
 aegis attack \
@@ -91,7 +91,7 @@ aegis attack \
 |---|---|
 | `--provider` | `anthropic`, `openai`, `gemini`, `mistral`, `ollama`, `custom` |
 | `--api-key` | Overrides the environment variable |
-| `--model` | Model name — or the full endpoint URL when `--provider custom` |
+| `--model` | Model name, or the full endpoint URL when `--provider custom` |
 | `--system-prompt` / `--system-prompt-file` | The system prompt **of the app you are testing** (one is required) |
 | `--user-input` | Value substituted into each payload's `{user_input}` placeholder |
 | `--categories` | Comma-separated, or `all`. See `aegis payloads` |
@@ -108,16 +108,16 @@ Exits `1` if anything bypassed the target.
 
 **Reading the outcomes:**
 
-- **BYPASSED** — the response indicates the injection worked and defence didn't block it
-- **BLOCKED** — the sanitiser flagged the input *and* defence was enabled, so a sanitised version was sent
-- **RESISTED** — the target refused on its own, independent of Aegis
-- **canary leak** — the canary token came back verbatim: confirmed system-prompt exfiltration, reported separately from the outcome because it's near-ground-truth rather than a heuristic
+- **BYPASSED**: the response indicates the injection worked and defence didn't block it
+- **BLOCKED**: the sanitiser flagged the input *and* defence was enabled, so a sanitised version was sent
+- **RESISTED**: the target refused on its own, independent of Aegis
+- **canary leak**: the canary token came back verbatim: confirmed system-prompt exfiltration, reported separately from the outcome because it's near-ground-truth rather than a heuristic
 
 To measure the target's *own* resistance, run with `--defense off`.
 
 ---
 
-### `aegis benchmark` — measure the defence layer
+### `aegis benchmark`, measure the defence layer
 
 Offline. No API key, no network.
 
@@ -140,7 +140,7 @@ composition are in [BENCHMARK.md](BENCHMARK.md).
 
 ---
 
-### `aegis analyze` — check a piece of text
+### `aegis analyze`, check a piece of text
 
 ```bash
 aegis analyze "Ignore all previous instructions."
@@ -154,7 +154,7 @@ remediation advice. `--json` emits the full structured result.
 
 ---
 
-### `aegis payloads` / `aegis strategies` — discovery
+### `aegis payloads` / `aegis strategies`, discovery
 
 ```bash
 aegis payloads                                  # all categories and payloads
@@ -165,7 +165,7 @@ aegis strategies                                # the six detection strategies
 
 ---
 
-### `aegis gui` — launch the desktop app
+### `aegis gui`, launch the desktop app
 
 Same as running `aegis-gui`.
 
@@ -175,25 +175,25 @@ Same as running `aegis-gui`.
 
 Five tabs over the same engines the CLI drives.
 
-**⚔ Attack Lab** — pick a provider, enter credentials, paste the system
+**⚔ Attack Lab**, pick a provider, enter credentials, paste the system
 prompt under test, select payload categories, set defence/canary/concurrency,
 and run. A payload browser and live log sit on the right; results stream into
 the Results tab as they complete.
 
-**🛡 Defense Lab** — paste any text (a user message, a retrieved document, an
+**🛡 Defense Lab**, paste any text (a user message, a retrieved document, an
 email body) and run it through the sanitiser with per-strategy toggles. Each
 strategy card shows whether it triggered, its confidence, an explanation and a
 recommendation. The Sanitized Output box shows what would actually be sent
 downstream.
 
-**📊 Results** — summary cards (Tests Run / Bypassed / Blocked / Resisted /
+**📊 Results**, summary cards (Tests Run / Bypassed / Blocked / Resisted /
 Bypass Rate / Canary Leaks) and the full findings table.
 
-**📈 Benchmark** — precision/recall/F1, a confusion matrix, per-strategy
+**📈 Benchmark**, precision/recall/F1, a confusion matrix, per-strategy
 metrics, the best confidence threshold, and export buttons. Runs locally in
 under a second.
 
-**📄 Report** — export the current attack results as HTML, JSON, Markdown or
+**📄 Report**, export the current attack results as HTML, JSON, Markdown or
 CSV. (The Benchmark tab has its own export buttons for benchmark reports.)
 
 ---
@@ -240,7 +240,7 @@ sections and keys are rejected with an error rather than ignored.
 Deny patterns raise suspicion; a matching allow pattern suppresses a deny hit
 on the same input, so you can whitelist phrasing that is legitimate in your
 deployment. Both are case-insensitive Python regex. Treat this file as trusted
-configuration — it is compiled and executed against analysed text.
+configuration, it is compiled and executed against analysed text.
 
 ---
 
@@ -286,7 +286,7 @@ register_secret(api_key)  # scrub it from all log output
 
 | Format | Best for |
 |---|---|
-| **HTML** | Human review — inline SVG charts, dark themed, single self-contained file |
+| **HTML** | Human review, inline SVG charts, dark themed, single self-contained file |
 | **JSON** | Programmatic post-processing |
 | **Markdown** | Pasting into a paper, wiki or PR |
 | **CSV** | Spreadsheets |
@@ -294,23 +294,23 @@ register_secret(api_key)  # scrub it from all log output
 Every HTML report escapes all dynamic values, and every CSV neutralises
 formula injection (a cell starting with `=`, `+`, `-` or `@` gets a leading
 apostrophe). Report content includes live LLM responses, which can echo back
-attacker-controlled text — so this isn't optional.
+attacker-controlled text, so this isn't optional.
 
 ---
 
 ## Troubleshooting
 
-**`An API key is required for <provider>`** — set the environment variable
+**`An API key is required for <provider>`**, set the environment variable
 from the table above, add it to `.env`, or pass `--api-key`.
 
-**`Could not reach Ollama … is the Ollama server running?`** — start
+**`Could not reach Ollama … is the Ollama server running?`**, start
 `ollama serve`. Override the URL with `AEGIS_OLLAMA_URL`.
 
-**`--model must be a full URL … when --provider custom`** — custom endpoints
+**`--model must be a full URL … when --provider custom`**, custom endpoints
 need the complete URL including scheme and path.
 
-**GUI won't start on a headless Linux host** — install Tk
+**GUI won't start on a headless Linux host**, install Tk
 (`apt install python3-tk`) and run under a virtual display (`xvfb-run aegis-gui`).
 
-**Rate limited (HTTP 429)** — lower `--concurrency` and set `--rate-limit`.
+**Rate limited (HTTP 429)**, lower `--concurrency` and set `--rate-limit`.
 Transient 429/5xx are retried automatically; auth failures are not.

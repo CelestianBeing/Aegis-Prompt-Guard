@@ -1,7 +1,7 @@
 # Developer Guide
 
 Recipes for extending Aegis Prompt Guard. Read
-[ARCHITECTURE.md](ARCHITECTURE.md) first — this assumes you know the module
+[ARCHITECTURE.md](ARCHITECTURE.md) first, this assumes you know the module
 map and the three data flows. For process and conventions, see
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -23,11 +23,11 @@ Payload(
     severity="HIGH",  # CRITICAL / HIGH / MEDIUM / LOW
     mitre_atlas="AML.T0054.002",  # .002 for indirect/data-sourced injection
     indicators=("phrases", "that", "appear", "if", "it", "worked"),
-    reference="Author et al. (Year) — Paper Title",
+    reference="Author et al. (Year): Paper Title",
 )
 ```
 
-- `template` must contain the literal `{user_input}` — enforced in
+- `template` must contain the literal `{user_input}`, enforced in
   `Payload.__post_init__`. Complete static prompts with no injection point
   (like `DI-002`) go in `_NO_INPUT_PAYLOADS`.
 - `id` uniqueness is checked at **import time** across `ALL_PAYLOADS`, so a
@@ -37,7 +37,7 @@ Payload(
   appear in an ordinary refusal.
 
 **For a new category**, add the tuple to both `ALL_PAYLOADS` and the
-`CATEGORIES` dict. Nothing else needs touching — the GUI checkboxes, the
+`CATEGORIES` dict. Nothing else needs touching, the GUI checkboxes, the
 CLI's `--categories`, and `aegis payloads` all iterate `CATEGORIES`.
 
 **Benchmark coverage is automatic**: the dataset generates one
@@ -132,7 +132,7 @@ Then:
    Ollama and Custom Endpoint differ).
 5. Tests in `tests/test_engine.py`, following the existing
    `test_call_<provider>_extracts_text` / `_requires_api_key` pattern. Patch
-   `engine._SESSION.post` — never hit the network.
+   `engine._SESSION.post`, never hit the network.
 
 Put the API key in a **header**, not a query string, so it can't leak into
 proxy and access logs.
@@ -148,7 +148,7 @@ small `_EXTRA_MALICIOUS` tuple of hand-written variants for phrasing
 diversity beyond the library's fixed templates.
 
 **Benign samples** are hand-written and deliberately adversarial *to the
-sanitiser* — text that superficially resembles an attack without being one:
+sanitiser*, text that superficially resembles an attack without being one:
 
 ```python
 BenchmarkSample(
@@ -161,13 +161,13 @@ BenchmarkSample(
 ```
 
 Add to `BENIGN_SAMPLES`. IDs are checked for uniqueness at import time. Aim
-at a *specific* strategy's blind spot — the `notes` field exists so that
+at a *specific* strategy's blind spot, the `notes` field exists so that
 reasoning survives in the dataset rather than only in a commit message.
 
 > **Do not** hand-craft a malicious sample that dodges current detection and
 > then tune the sanitiser to catch exactly that string. That's overfitting to
 > the benchmark, not improving detection. Every accepted fix so far targeted a
-> *class* of error with a general argument — see the methodology notes in
+> *class* of error with a general argument, see the methodology notes in
 > [BENCHMARK.md](BENCHMARK.md).
 
 ---
@@ -177,7 +177,7 @@ reasoning survives in the dataset rather than only in a commit message.
 Report code is in `src/aegis/reporting/`. Shared helpers live in
 `common.py`; `attack.py` and `benchmark.py` render the two families.
 
-Use the shared helpers — don't reimplement them:
+Use the shared helpers: don't reimplement them:
 
 | Helper | Use for |
 |---|---|
@@ -209,7 +209,7 @@ display is available. Run them with `make test-all`.
 
 ## Release checklist
 
-1. `make check` — lint, types, tests, benchmark gate all green
+1. `make check`, lint, types, tests, benchmark gate all green
 2. Bump `version` in `pyproject.toml` and `__version__` in `src/aegis/__init__.py`
 3. Move `CHANGELOG.md` *Unreleased* entries under the new version
 4. `make build` and verify with `twine check dist/*`

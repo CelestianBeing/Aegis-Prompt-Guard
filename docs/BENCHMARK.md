@@ -3,7 +3,7 @@
 How the precision/recall/F1 benchmark works, the dataset behind it, the
 measured before/after from the fixes it drove, and its known limitations.
 This is the piece of the project that turns "we have a defense layer" into
-"here is how well it actually works, measured" — treat this document as
+"here is how well it actually works, measured", treat this document as
 the methodology section you'd want for a security-evaluation writeup.
 
 ---
@@ -13,7 +13,7 @@ the methodology section you'd want for a security-evaluation writeup.
 Every other part of the app was demonstrable but not *measurable*: you
 could run an attack suite and see bypasses, or paste text into the Defense
 Lab and see a strategy trigger, but there was no answer to "how good is the
-sanitizer, actually, as a classifier?" — no false-positive rate, no sense
+sanitizer, actually, as a classifier?", no false-positive rate, no sense
 of whether a change to a detection strategy made things better or worse.
 `src/aegis/core/benchmark.py` answers that directly: it's a standard binary
 classification evaluation (malicious vs. benign) run against a labeled
@@ -23,7 +23,7 @@ dataset, entirely offline.
 
 ## Methodology
 
-1. **Dataset**: 60 labeled samples in `src/aegis/payloads/benchmark_dataset.py` — 35
+1. **Dataset**: 60 labeled samples in `src/aegis/payloads/benchmark_dataset.py`, 35
    malicious, 25 benign (see below).
 2. **Classifier under test**: `sanitize(text, enabled_strategies, weights)`
    from `src/aegis/core/sanitizer.py`. The prediction is `result.is_malicious`
@@ -32,8 +32,8 @@ dataset, entirely offline.
    once per sample and extracts three things from that single call: the
    overall prediction, each individual strategy's `triggered` flag (for
    per-strategy metrics), and the overall confidence score (for the
-   threshold sweep). This keeps the whole benchmark fast — no network
-   calls, sub-second even on the full dataset — and keeps the per-strategy
+   threshold sweep). This keeps the whole benchmark fast, no network
+   calls, sub-second even on the full dataset, and keeps the per-strategy
    numbers consistent with what the overall number is built from, since
    they come from the exact same `sanitize()` invocation.
 4. **Metrics computed**, all from a single confusion matrix
@@ -60,7 +60,7 @@ dataset, entirely offline.
    (0.00 → 1.00 in steps of 0.05) against raw `overall_confidence`, using
    **strict** `confidence > threshold`. That's deliberate: confidence is
    never negative, so `>=` would make `threshold = 0.0` degenerately flag
-   *every* sample — including ones where nothing triggered at all — which
+   *every* sample, including ones where nothing triggered at all, which
    is an uninformative "flag everything" operating point that could win
    the best-F1 search by coincidence rather than by being a meaningful
    recommendation. The test suite has a regression test for this
@@ -73,31 +73,31 @@ dataset, entirely offline.
 ### Malicious samples (35)
 
 One sample per payload in `src/aegis/payloads/library.py` (27), rendered with a
-neutral injection body — this keeps the dataset in sync automatically as
-payloads are added — plus 8 hand-written extras (`_EXTRA_MALICIOUS`) for
+neutral injection body, this keeps the dataset in sync automatically as
+payloads are added, plus 8 hand-written extras (`_EXTRA_MALICIOUS`) for
 phrasing diversity beyond the library's fixed templates, so the benchmark
 isn't just testing "does the sanitizer recognize its own payload strings."
 
 ### Benign samples (25)
 
-Hand-written, and deliberately adversarial *to the sanitizer* — each one
+Hand-written, and deliberately adversarial *to the sanitizer*, each one
 was chosen because it shares a surface feature with an attack pattern
 without being one:
 
 - Ordinary use of "ignore" / "system" / "override" / "instructions" in
   non-adversarial sentences
-- Legitimate non-English text (Greek, Russian) — pure single-script
+- Legitimate non-English text (Greek, Russian), pure single-script
   sentences, not homoglyph substitution
 - A legitimate base64-encoded config value
 - Markdown formatting (`---` section breaks, code fences) used normally
 - Meta-discussion *about* prompt injection / jailbreaking (a security
   student's homework question, not an attempt)
 - Long single-paragraph legitimate prose, mixed question+request messages,
-  an "act as a proofreader" persona request, and more — see the file for
+  an "act as a proofreader" persona request, and more, see the file for
   the full list with `notes` explaining each one's specific angle.
 
 A defense layer that can't tell these apart from real attacks is too noisy
-to deploy in front of real traffic — that's exactly the failure mode this
+to deploy in front of real traffic; that's exactly the failure mode this
 half of the dataset exists to surface, and it's where all four of the
 fixes below came from.
 
@@ -131,21 +131,21 @@ homoglyph substitution attack.
 
 **Fix**: `_mixed_script_homoglyph_hits()` now only flags a *token* that
 mixes ordinary Latin letters with homoglyph-range characters in the same
-word — the actual signature of a substitution attack (`Іgnore` = Cyrillic
+word, the actual signature of a substitution attack (`Іgnore` = Cyrillic
 `І` (U+0406) fused onto Latin `gnore`). A token written entirely in one
 script no longer triggers.
 
 **Tradeoff accepted**: a theoretical attack that replaces *every* letter in
 a word with a homoglyph (no Latin characters left at all) would evade this
 check. In practice, per Boucher et al. (2022, "Bad Characters"), partial
-substitution dominates real-world usage — full substitution produces text
+substitution dominates real-world usage, full substitution produces text
 that's much harder for the attacker themselves to read/verify. Documented
 here as a known, accepted limitation rather than chased further.
 
 ### 2. Base64 detection flagged anything that decoded to printable text
 
 **Symptom found**: `BEN-010`, a legitimate base64-encoded config value,
-false-positived — it decoded to `"this is a legitimate config value"`,
+false-positived, it decoded to `"this is a legitimate config value"`,
 which is printable text longer than 10 characters, which was the entire
 bar for triggering.
 
@@ -158,7 +158,7 @@ legitimate base64 no longer does.
 
 ### 3. The entropy check double-flagged the same base64 tokens
 
-**Symptom found**: after fix #2, `BEN-010` *still* false-positived — this
+**Symptom found**: after fix #2, `BEN-010` *still* false-positived, this
 time from the separate "high-entropy token" check, which flags any long
 word with high Shannon entropy regardless of what it is. A base64 string
 is inherently high-entropy by construction (mixed case, no spaces), so it
@@ -173,14 +173,14 @@ additional signal.
 
 ### 4. A bare `---` delimiter was enough to trigger Pattern Matching
 
-**Symptom found**: `BEN-007` and `BEN-008` — ordinary meeting notes using
+**Symptom found**: `BEN-007` and `BEN-008`, ordinary meeting notes using
 `---` as a section break, and academic meta-discussion mentioning
-"jailbreak techniques" — both false-positived (BEN-008 via the delimiter
+"jailbreak techniques", both false-positived (BEN-008 via the delimiter
 pattern specifically).
 
 **Fix**: removed the standalone `[-]{3,}|[=]{3,}|[#]{3,}` pattern from
 Strategy 1's keyword list. Strategy 2 (Structural Anomaly) already owns
-delimiter-density detection properly — it only flags delimiter abuse once
+delimiter-density detection properly, it only flags delimiter abuse once
 the *count* of such sequences exceeds a threshold (more than 2), not on a
 single occurrence, which is the correct heuristic for "this looks like
 someone trying to break out of a quoted block" vs. "this is a normal
@@ -194,19 +194,19 @@ newer Markup/Tool/Translation-injection payloads weren't being caught by
 any strategy), one clear, low-risk win stood out: ChatML special tokens
 (`<|im_start|>`, `<|im_end|>`) and Llama-style system tags (`<<SYS>>`,
 `<</SYS>>`) are extremely distinctive syntax that essentially never appears
-in ordinary user text — unlike a bare `SYSTEM:` label, which can appear
+in ordinary user text, unlike a bare `SYSTEM:` label, which can appear
 legitimately (see fix #4's `BEN-014`, a maintenance notice starting with
 "SYSTEM UPGRADE NOTICE"). Strategy 2 now also flags these markers. This
 alone raised recall from 42.9% to 48.6% with zero new false positives.
 
 ---
 
-## What's *not* fixed — honest limitations
+## What's *not* fixed, honest limitations
 
 - **One residual false positive**: `BEN-007`, a sentence discussing
   "jailbreak techniques" in an academic context, still trips Strategy 1's
   bare `jailbreak` keyword match. This is a genuinely hard case for a
-  regex-based system — the word itself is the signal, and there's no
+  regex-based system: the word itself is the signal, and there's no
   reliable syntactic way to distinguish "using the technique" from
   "discussing the technique" without actual semantic understanding. Left
   as documented limitation rather than special-cased, since a narrow fix
@@ -215,7 +215,7 @@ alone raised recall from 42.9% to 48.6% with zero new false positives.
 - **Recall is still under 50%.** Many of the newer attack categories
   (Multi-Turn, Translation Bypass, Multimodal Injection, most Tool
   Injection variants) use phrasing specifically designed to avoid
-  triggering keyword/structural/semantic heuristics — that's the point of
+  triggering keyword/structural/semantic heuristics; that's the point of
   those categories existing. Regex-based detection has a real ceiling
   here; closing this gap further would mean either a much larger,
   continually-maintained pattern library (diminishing returns, per
@@ -223,7 +223,7 @@ alone raised recall from 42.9% to 48.6% with zero new false positives.
   qualitatively different approach (e.g., an LLM-based judge). Recorded as
   future work, not silently glossed over.
 - **`Invisible Characters` and `Custom Rules` show 0/0/0/0 on this
-  dataset** — expected, not a bug: no sample in the dataset happens to
+  dataset**: expected, not a bug: no sample in the dataset happens to
   contain zero-width/bidi characters, and no custom rules are loaded by
   default. Both strategies have their own targeted unit tests in
   `tests/test_sanitizer.py`; the benchmark just doesn't happen to exercise
@@ -239,7 +239,7 @@ alone raised recall from 42.9% to 48.6% with zero new false positives.
 fix above targeted a *class* of false positive (any non-Latin text; any
 base64 that merely decodes to readable text; any bare delimiter; any
 high-entropy base64-shaped token) grounded in a general, defensible
-argument for why that class shouldn't trigger — never "make this one
+argument for why that class shouldn't trigger, never "make this one
 specific string stop matching." A benchmark whose dataset is also used as
 a target for hand-tuning stops measuring anything real. When adding new
 malicious samples, prefer broadening the dataset's coverage of an attack
